@@ -1,0 +1,425 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>佣金自动算 — 原型</title>
+<style>
+  :root{
+    --bg:#0f1115; --panel:#171a21; --panel2:#1e222b; --line:#2a2f3a;
+    --txt:#e7ebf3; --muted:#9aa3b2; --accent:#4f8cff; --good:#36c08a; --warn:#ff5d5d; --chip:#222836;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--txt);font-family:-apple-system,"PingFang SC","Microsoft YaHei",Arial,sans-serif;font-size:14px;line-height:1.5}
+  header{padding:18px 22px;border-bottom:1px solid var(--line);display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+  header h1{font-size:18px;margin:0;font-weight:600}
+  .sub{color:var(--muted);font-size:12.5px}
+  .wrap{max-width:1180px;margin:0 auto;padding:22px}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px 18px;margin-bottom:18px}
+  .card h2{font-size:14px;margin:0 0 12px;font-weight:600;display:flex;align-items:center;gap:8px}
+  .card h2 .num{background:var(--accent);color:#fff;width:20px;height:20px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-size:12px}
+  .muted{color:var(--muted)}
+  .pill{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+  .pill button{background:transparent;color:var(--muted);border:0;padding:8px 16px;cursor:pointer;font-size:13px}
+  .pill button.on{background:var(--accent);color:#fff}
+  table{border-collapse:collapse;width:100%;font-size:13px}
+  th,td{border:1px solid var(--line);padding:6px 8px;text-align:right}
+  th{background:var(--panel2);color:var(--muted);font-weight:500;text-align:right}
+  td.l,th.l{text-align:left}
+  input,select{background:var(--panel2);border:1px solid var(--line);color:var(--txt);border-radius:6px;padding:5px 7px;font-size:13px;width:100%}
+  input.num{text-align:right}
+  .res{color:var(--good);font-weight:600}
+  .btn{background:var(--chip);border:1px solid var(--line);color:var(--txt);border-radius:8px;padding:7px 12px;cursor:pointer;font-size:13px}
+  .btn:hover{border-color:var(--accent)}
+  .btn.x{padding:4px 8px;color:var(--warn)}
+  .row{display:flex;gap:16px;flex-wrap:wrap}
+  .row>.card{flex:1;min-width:320px}
+  .big{font-size:20px;font-weight:700}
+  .warnbox{background:rgba(255,93,93,.12);border:1px solid var(--warn);color:#ffd2d2;border-radius:8px;padding:8px 12px;margin-top:8px;font-size:12.5px}
+  .okbox{background:rgba(54,192,138,.10);border:1px solid var(--good);color:#bff3df;border-radius:8px;padding:8px 12px;margin-top:8px;font-size:12.5px}
+  .note{font-size:12px;color:var(--muted);margin-top:6px}
+  .tag{display:inline-block;background:var(--chip);border:1px solid var(--line);border-radius:6px;padding:1px 7px;font-size:11.5px;color:var(--muted)}
+  .toolbar{display:flex;gap:8px;align-items:center;margin-bottom:10px;flex-wrap:wrap}
+  .field{display:flex;flex-direction:column;gap:4px;min-width:200px}
+  .field>span{font-size:12px;color:var(--muted)}
+  .field select,.field input{min-width:200px}
+  .saveflash{font-size:12px;color:var(--good);opacity:0;transition:opacity .3s}
+  .saveflash.show{opacity:1}
+</style>
+</head>
+<body>
+<header>
+  <h1>佣金自动算</h1>
+  <span class="sub">原型 v0.2 · 多客户公司 + 月份存档 · 数据自动存本机浏览器</span>
+  <span class="saveflash" id="saveflash">已保存 ✓</span>
+</header>
+
+<div class="wrap">
+
+  <!-- Company + record -->
+  <div class="card">
+    <h2><span class="num">0</span>客户公司 / 月份记录 <span class="tag">每家公司有自己独立的算法（费率表+区间）</span></h2>
+    <div class="row" style="align-items:flex-end">
+      <div class="field">
+        <span>客户公司</span>
+        <select id="companySel"></select>
+      </div>
+      <div class="toolbar" style="margin:0">
+        <button class="btn" id="addCompany">+ 新建公司</button>
+        <button class="btn" id="renameCompany">改名</button>
+        <button class="btn x" id="delCompany">删除公司</button>
+      </div>
+      <div class="field">
+        <span>月份 / 记录</span>
+        <select id="recordSel"></select>
+      </div>
+      <div class="toolbar" style="margin:0">
+        <button class="btn" id="addRecord">+ 新记录</button>
+        <button class="btn" id="dupRecord">复制当前</button>
+        <button class="btn x" id="delRecord">删除记录</button>
+      </div>
+    </div>
+    <div class="note">不同公司 = 不同算法；同一公司下不同记录 = 不同月份。所有改动自动保存。</div>
+  </div>
+
+  <!-- Mode -->
+  <div class="card">
+    <h2><span class="num">1</span>团队模式</h2>
+    <div class="pill" id="modePill">
+      <button data-mode="outbound">Outbound（无底薪 → 直接算佣金）</button>
+      <button data-mode="inbound">Inbound（有底薪 → 先算业绩再分档）</button>
+    </div>
+    <div class="note" id="modeNote"></div>
+  </div>
+
+  <!-- Rate table -->
+  <div class="card">
+    <h2><span class="num">2</span>费率表（Type × 角色）<span class="tag">本公司专属 · 可改</span></h2>
+    <div id="rateTable"></div>
+    <div class="note">Outbound 数字 = 佣金%；Inbound 数字 = 业绩权重（可 &gt;1）。空格 = 该角色不适用此 Type。</div>
+  </div>
+
+  <!-- Deals -->
+  <div class="card">
+    <h2><span class="num">3</span>成交录入 <span class="tag" id="recTag"></span></h2>
+    <div class="toolbar">
+      <button class="btn" id="addDeal">+ 加一笔</button>
+      <span class="muted" id="dealCount"></span>
+    </div>
+    <div style="overflow-x:auto">
+      <table id="dealTable">
+        <thead><tr>
+          <th class="l">日期</th><th class="l">客户</th><th>成交额</th>
+          <th class="l">Type</th><th class="l">角色</th><th class="l">销售员</th>
+          <th>费率</th><th id="resHead">佣金</th><th></th>
+        </tr></thead>
+        <tbody></tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- Summary -->
+  <div class="card">
+    <h2><span class="num">4</span>每人汇总 <span class="tag" id="sumLabel"></span></h2>
+    <div id="summary"></div>
+  </div>
+
+  <!-- Tier engine (inbound only) -->
+  <div class="card" id="tierCard" style="display:none">
+    <h2><span class="num">5</span>阶梯 / 斜坡佣金引擎 + 防亏本护栏</h2>
+    <div class="toolbar">
+      <span class="muted">计算模式：</span>
+      <div class="pill" id="tierPill">
+        <button data-t="slope" class="on">斜坡式 A（整笔 × 所在档率）</button>
+        <button data-t="step">阶梯式 B（每段累加）</button>
+      </div>
+    </div>
+    <div class="row" style="margin-bottom:6px">
+      <div style="min-width:160px"><span class="muted">底薪 / 人</span><input class="num" id="basic" value="0"></div>
+      <div style="min-width:160px"><span class="muted">其他变动成本 / 人</span><input class="num" id="othercost" value="0"></div>
+      <div style="min-width:160px"><span class="muted">成本占比警戒线</span><input class="num" id="warnpct" value="30"> <span class="muted">%</span></div>
+    </div>
+    <div style="overflow-x:auto">
+      <table id="bracketTable">
+        <thead><tr><th>业绩 从</th><th>到</th><th>佣金率%</th><th>达标奖励</th></tr></thead>
+        <tbody></tbody>
+      </table>
+    </div>
+    <div class="note">边界规则：业绩 ≥「从」且 &lt;「到」算进该档。最后一档「到」留空 = 无上限。</div>
+    <div id="tierResult" style="margin-top:14px"></div>
+  </div>
+
+  <div class="card">
+    <h2>数据</h2>
+    <div class="muted" id="check"></div>
+    <div class="toolbar" style="margin-top:10px">
+      <button class="btn" id="exportBtn">导出全部数据 (JSON)</button>
+      <button class="btn x" id="resetBtn">清空全部数据</button>
+    </div>
+  </div>
+
+</div>
+
+<script>
+const POSITIONS = ["Settler","Closer","Full Stack Closer","Appointmenter"];
+const TYPES = ["Book Call","KFI","Cold Call","Consult"];
+
+function defaultRates(){return {
+  outbound:{
+    "Book Call":{Settler:0.02,Closer:0.08,"Full Stack Closer":0.10,Appointmenter:null},
+    "KFI":{Settler:0.04,Closer:0.08,"Full Stack Closer":0.12,Appointmenter:null},
+    "Cold Call":{Settler:null,Closer:0.10,"Full Stack Closer":0.20,Appointmenter:0.10},
+    "Consult":{Settler:null,Closer:0.10,"Full Stack Closer":0.10,Appointmenter:null},
+  },
+  inbound:{
+    "Book Call":{Settler:0.20,Closer:0.80,"Full Stack Closer":1.00,Appointmenter:null},
+    "KFI":{Settler:0.40,Closer:0.80,"Full Stack Closer":1.20,Appointmenter:null},
+    "Cold Call":{Settler:null,Closer:1.00,"Full Stack Closer":2.00,Appointmenter:1.00},
+    "Consult":{Settler:null,Closer:1.00,"Full Stack Closer":1.00,Appointmenter:null},
+  }
+};}
+function defaultBrackets(){return [[0,60000,1.5,500],[60000,100000,5,1000],[100000,160000,7.5,1500],[160000,300000,9,2000],[300000,null,9,2000]];}
+function defaultSettings(){return {basic:0,othercost:0,warnpct:30};}
+
+const DEMO_DEALS = {
+  outbound:[
+    ["1月","ABC Sdn Bhd",9980,"Book Call","Closer","Janice"],
+    ["1月","ABC Sdn Bhd",9980,"Cold Call","Closer","Quinn"],
+    ["1月","CDE Sdn Bhd",8980,"KFI","Full Stack Closer","Quinn"],
+    ["1月","OPOP",9980,"Cold Call","Full Stack Closer","Quinn"],
+    ["1月","OPOP",9980,"Cold Call","Appointmenter","Janice"],
+  ],
+  inbound:[
+    ["1月","ABC Sdn Bhd",9980,"Book Call","Settler","Vickie"],
+    ["1月","ABC Sdn Bhd",9980,"Book Call","Closer","Zoe"],
+    ["1月","CDE Sdn Bhd",8980,"Book Call","Full Stack Closer","Zoe"],
+    ["1月","EFG",18960,"KFI","Settler","Zoe"],
+    ["1月","JIK",9980,"Cold Call","Appointmenter","Vickie"],
+    ["1月","OPOP",9980,"Book Call","Settler","Tywin"],
+    ["1月","OPOP",9980,"Book Call","Full Stack Closer","Tywin"],
+    ["1月","OPOP",9980,"KFI","Settler","Tywin"],
+    ["1月","OPOP",9980,"KFI","Closer","Tywin"],
+    ["1月","OPOP",9980,"Cold Call","Appointmenter","Vickie"],
+    ["1月","OPOP",9980,"Cold Call","Full Stack Closer","Vickie"],
+  ]
+};
+
+const STORE_KEY="commission_db_v2";
+let db;
+function uid(){return Date.now().toString(36)+Math.random().toString(36).slice(2,6);}
+function clone(x){return JSON.parse(JSON.stringify(x));}
+
+function seedDB(){
+  const cid=uid(), rid=uid();
+  return {
+    currentCompanyId:cid,
+    companies:{
+      [cid]:{
+        id:cid, name:"示例公司（你的 Excel 数据）",
+        rates:defaultRates(), brackets:defaultBrackets(), settings:defaultSettings(),
+        currentMode:"outbound", currentRecordId:rid,
+        records:{ [rid]:{ id:rid, label:"1月（示例）", deals:clone(DEMO_DEALS) } }
+      }
+    }
+  };
+}
+function loadDB(){ try{const d=JSON.parse(localStorage.getItem(STORE_KEY)); return d&&d.companies?d:seedDB();}catch(e){return seedDB();} }
+function saveDB(){ localStorage.setItem(STORE_KEY,JSON.stringify(db)); flashSaved(); }
+let flashT; function flashSaved(){ const f=document.getElementById("saveflash"); f.classList.add("show"); clearTimeout(flashT); flashT=setTimeout(()=>f.classList.remove("show"),900); }
+
+db=loadDB();
+function cc(){ return db.companies[db.currentCompanyId]; }
+function cr(){ const c=cc(); return c.records[c.currentRecordId]; }
+function mode(){ return cc().currentMode; }
+
+function fmt(n){ if(n===null||n===undefined||isNaN(n)) return "—"; return n.toLocaleString("en-US",{minimumFractionDigits:0,maximumFractionDigits:2}); }
+function rate(type,pos){ const r=cc().rates[mode()]?.[type]?.[pos]; return (r===null||r===undefined)?null:r; }
+
+/* ---------- Top bar: company + record ---------- */
+function renderTopBar(){
+  const cSel=document.getElementById("companySel");
+  cSel.innerHTML=Object.values(db.companies).map(c=>`<option value="${c.id}" ${c.id===db.currentCompanyId?"selected":""}>${c.name}</option>`).join("");
+  const c=cc();
+  const rSel=document.getElementById("recordSel");
+  rSel.innerHTML=Object.values(c.records).map(r=>`<option value="${r.id}" ${r.id===c.currentRecordId?"selected":""}>${r.label}</option>`).join("");
+}
+document.getElementById("companySel").onchange=e=>{ db.currentCompanyId=e.target.value; if(!cc().records[cc().currentRecordId]) cc().currentRecordId=Object.keys(cc().records)[0]; saveDB(); renderAll(); };
+document.getElementById("recordSel").onchange=e=>{ cc().currentRecordId=e.target.value; saveDB(); renderAll(); };
+
+document.getElementById("addCompany").onclick=()=>{
+  const name=prompt("新客户公司名称："); if(!name) return;
+  const cid=uid(), rid=uid();
+  db.companies[cid]={id:cid,name,rates:defaultRates(),brackets:defaultBrackets(),settings:defaultSettings(),currentMode:"outbound",currentRecordId:rid,records:{[rid]:{id:rid,label:"新记录",deals:{outbound:[],inbound:[]}}}};
+  db.currentCompanyId=cid; saveDB(); renderAll();
+};
+document.getElementById("renameCompany").onclick=()=>{ const n=prompt("公司新名称：",cc().name); if(n){cc().name=n; saveDB(); renderAll();} };
+document.getElementById("delCompany").onclick=()=>{
+  if(Object.keys(db.companies).length<=1){alert("至少保留一家公司。");return;}
+  if(!confirm(`删除公司「${cc().name}」及其所有记录？`))return;
+  delete db.companies[db.currentCompanyId]; db.currentCompanyId=Object.keys(db.companies)[0]; saveDB(); renderAll();
+};
+document.getElementById("addRecord").onclick=()=>{
+  const label=prompt("新记录名称（例：2月）："); if(!label) return;
+  const rid=uid(); cc().records[rid]={id:rid,label,deals:{outbound:[],inbound:[]}}; cc().currentRecordId=rid; saveDB(); renderAll();
+};
+document.getElementById("dupRecord").onclick=()=>{
+  const label=prompt("复制为新记录，名称：",cr().label+" 副本"); if(!label) return;
+  const rid=uid(); cc().records[rid]={id:rid,label,deals:clone(cr().deals)}; cc().currentRecordId=rid; saveDB(); renderAll();
+};
+document.getElementById("delRecord").onclick=()=>{
+  if(Object.keys(cc().records).length<=1){alert("至少保留一条记录。");return;}
+  if(!confirm(`删除记录「${cr().label}」？`))return;
+  delete cc().records[cc().currentRecordId]; cc().currentRecordId=Object.keys(cc().records)[0]; saveDB(); renderAll();
+};
+
+/* ---------- Mode ---------- */
+document.querySelectorAll("#modePill button").forEach(b=>{
+  b.onclick=()=>{ cc().currentMode=b.dataset.mode; saveDB(); renderAll(); };
+});
+function renderMode(){
+  document.querySelectorAll("#modePill button").forEach(x=>x.classList.toggle("on",x.dataset.mode===mode()));
+  const o=mode()==="outbound";
+  document.getElementById("modeNote").innerHTML=o?"无底薪：费率表数字直接 × 成交额 = 佣金。":"有底薪：费率表是<b>业绩权重</b>，× 成交额 = 业绩；每人总业绩再进第 5 步引擎算最终佣金。";
+  document.getElementById("resHead").textContent=o?"佣金":"业绩";
+  document.getElementById("sumLabel").textContent=o?"合计 = 佣金":"合计 = 业绩（再进引擎）";
+  document.getElementById("tierCard").style.display=o?"none":"block";
+  document.getElementById("recTag").textContent=cc().name+" · "+cr().label;
+}
+
+/* ---------- Rate table ---------- */
+function renderRateTable(){
+  const m=mode();
+  let h='<div style="overflow-x:auto"><table><thead><tr><th class="l">Type \\ 角色</th>'+POSITIONS.map(p=>`<th>${p}</th>`).join("")+'</tr></thead><tbody>';
+  TYPES.forEach(t=>{
+    h+=`<tr><td class="l">${t}</td>`;
+    POSITIONS.forEach(p=>{
+      const v=rate(t,p); const disp=v===null?"":(m==="outbound"?(v*100):v); const unit=m==="outbound"?"%":"×";
+      h+=`<td><input class="num" data-t="${t}" data-p="${p}" value="${v===null?"":disp}" placeholder="—"> <span class="muted" style="font-size:11px">${v===null?"":unit}</span></td>`;
+    });
+    h+="</tr>";
+  });
+  h+="</tbody></table></div>";
+  const box=document.getElementById("rateTable"); box.innerHTML=h;
+  box.querySelectorAll("input").forEach(inp=>inp.onchange=()=>{
+    const t=inp.dataset.t,p=inp.dataset.p,raw=inp.value.trim();
+    if(raw==="") cc().rates[m][t][p]=null;
+    else{ let num=parseFloat(raw); if(m==="outbound") num=num/100; cc().rates[m][t][p]=num; }
+    saveDB(); renderAll();
+  });
+}
+
+/* ---------- Deals ---------- */
+function deals(){ return cr().deals[mode()]; }
+function renderDeals(){
+  const m=mode(), ds=deals();
+  const tb=document.querySelector("#dealTable tbody"); tb.innerHTML="";
+  ds.forEach((d,i)=>{
+    const r=rate(d[3],d[4]); const result=(r===null)?null:(d[2]*r);
+    const tr=document.createElement("tr");
+    tr.innerHTML=`
+      <td class="l"><input data-i="${i}" data-f="0" value="${d[0]}"></td>
+      <td class="l"><input data-i="${i}" data-f="1" value="${d[1]}"></td>
+      <td><input class="num" data-i="${i}" data-f="2" value="${d[2]}"></td>
+      <td class="l">${sel(i,3,TYPES,d[3])}</td>
+      <td class="l">${sel(i,4,POSITIONS,d[4])}</td>
+      <td class="l"><input data-i="${i}" data-f="5" value="${d[5]}"></td>
+      <td>${r===null?'<span style="color:var(--warn)">无此费率</span>':(m==="outbound"?(r*100)+"%":r+"×")}</td>
+      <td class="res">${fmt(result)}</td>
+      <td><button class="btn x" data-del="${i}">✕</button></td>`;
+    tb.appendChild(tr);
+  });
+  tb.querySelectorAll("input").forEach(inp=>inp.onchange=()=>{
+    const i=+inp.dataset.i,f=+inp.dataset.f; let v=inp.value; if(f===2) v=parseFloat(v)||0;
+    deals()[i][f]=v; saveDB(); renderAll();
+  });
+  tb.querySelectorAll("select").forEach(s=>s.onchange=()=>{ deals()[+s.dataset.i][+s.dataset.f]=s.value; saveDB(); renderAll(); });
+  tb.querySelectorAll("[data-del]").forEach(b=>b.onclick=()=>{ deals().splice(+b.dataset.del,1); saveDB(); renderAll(); });
+  document.getElementById("dealCount").textContent=ds.length+" 笔";
+}
+function sel(i,f,opts,val){ return `<select data-i="${i}" data-f="${f}">`+opts.map(o=>`<option ${o===val?"selected":""}>${o}</option>`).join("")+`</select>`; }
+document.getElementById("addDeal").onclick=()=>{ deals().push([cr().label,"新客户",0,"Book Call","Closer","新销售员"]); saveDB(); renderAll(); };
+
+/* ---------- Summary ---------- */
+function personTotals(){
+  const map={};
+  deals().forEach(d=>{ const r=rate(d[3],d[4]); if(r===null) return; map[d[5]]=(map[d[5]]||0)+d[2]*r; });
+  return map;
+}
+function renderSummary(){
+  const map=personTotals(); const names=Object.keys(map);
+  let h='<div style="overflow-x:auto"><table><thead><tr><th class="l">销售员</th><th>'+(mode()==="outbound"?"佣金合计":"业绩合计")+'</th></tr></thead><tbody>';
+  let tot=0; names.forEach(n=>{ tot+=map[n]; h+=`<tr><td class="l">${n}</td><td class="res">${fmt(map[n])}</td></tr>`; });
+  h+=`<tr><td class="l"><b>合计</b></td><td><b>${fmt(tot)}</b></td></tr></tbody></table></div>`;
+  document.getElementById("summary").innerHTML=names.length?h:'<span class="muted">这条记录还没有成交，点上面「+ 加一笔」。</span>';
+}
+
+/* ---------- Tier engine ---------- */
+document.querySelectorAll("#tierPill button").forEach(b=>b.onclick=()=>{
+  cc()._tierMode=b.dataset.t; document.querySelectorAll("#tierPill button").forEach(x=>x.classList.toggle("on",x===b)); renderTier();
+});
+function tierMode(){ return cc()._tierMode||"slope"; }
+function renderBracketTable(){
+  const tb=document.querySelector("#bracketTable tbody"); tb.innerHTML="";
+  cc().brackets.forEach((b,i)=>{
+    const tr=document.createElement("tr");
+    tr.innerHTML=`
+      <td><input class="num" data-i="${i}" data-f="0" value="${b[0]}"></td>
+      <td><input class="num" data-i="${i}" data-f="1" value="${b[1]===null?"":b[1]}" placeholder="无上限"></td>
+      <td><input class="num" data-i="${i}" data-f="2" value="${b[2]}"></td>
+      <td><input class="num" data-i="${i}" data-f="3" value="${b[3]}"></td>`;
+    tb.appendChild(tr);
+  });
+  tb.querySelectorAll("input").forEach(inp=>inp.onchange=()=>{
+    const i=+inp.dataset.i,f=+inp.dataset.f,raw=inp.value.trim();
+    cc().brackets[i][f]=(f===1&&raw==="")?null:(parseFloat(raw)||0); saveDB(); renderTier();
+  });
+}
+function commissionFor(perf){
+  const br=cc().brackets;
+  if(tierMode()==="slope"){
+    for(const b of br){ const hi=b[1]===null?Infinity:b[1]; if(perf>=b[0]&&perf<hi) return perf*(b[2]/100); }
+    const last=br[br.length-1]; return perf*(last[2]/100);
+  }else{
+    let c=0; for(const b of br){ const hi=b[1]===null?Infinity:b[1]; if(perf>b[0]) c+=(Math.min(perf,hi)-b[0])*(b[2]/100); }
+    return c;
+  }
+}
+function incentiveFor(perf){ for(const b of cc().brackets){ const hi=b[1]===null?Infinity:b[1]; if(perf>=b[0]&&perf<hi) return b[3]; } return cc().brackets[cc().brackets.length-1][3]; }
+function renderTier(){
+  if(mode()!=="inbound") return;
+  renderBracketTable();
+  const s=cc().settings;
+  document.getElementById("basic").value=s.basic; document.getElementById("othercost").value=s.othercost; document.getElementById("warnpct").value=s.warnpct;
+  document.querySelectorAll("#tierPill button").forEach(x=>x.classList.toggle("on",x.dataset.t===tierMode()));
+  const basic=+s.basic||0, other=+s.othercost||0, warnpct=(+s.warnpct||0)/100;
+  const map=personTotals();
+  let h='<div style="overflow-x:auto"><table><thead><tr><th class="l">销售员</th><th>业绩</th><th>底薪</th><th>佣金</th><th>奖励</th><th>总薪酬</th><th>成本占比</th><th>剩 GP</th><th>NP</th></tr></thead><tbody>';
+  let warned=false;
+  Object.keys(map).forEach(n=>{
+    const perf=map[n],com=commissionFor(perf),inc=incentiveFor(perf),pay=basic+com+inc,ratio=perf?pay/perf:0,gp=perf-pay,np=gp-other;
+    const bad=ratio>warnpct; if(bad) warned=true;
+    h+=`<tr><td class="l">${n}</td><td>${fmt(perf)}</td><td>${fmt(basic)}</td><td class="res">${fmt(com)}</td><td>${fmt(inc)}</td><td>${fmt(pay)}</td><td style="color:${bad?'var(--warn)':'var(--good)'};font-weight:600">${(ratio*100).toFixed(1)}%</td><td>${fmt(gp)}</td><td>${fmt(np)}</td></tr>`;
+  });
+  h+="</tbody></table></div>";
+  h+=Object.keys(map).length? (warned?`<div class="warnbox">⚠️ 有销售员成本占比超过警戒线 ${(warnpct*100).toFixed(0)}% —— 这正是会亏本的地方，检查费率或区间。</div>`:`<div class="okbox">✅ 所有人成本占比都在警戒线内。</div>`) : "";
+  document.getElementById("tierResult").innerHTML=h;
+}
+["basic","othercost","warnpct"].forEach(id=>document.getElementById(id).addEventListener("input",()=>{ cc().settings[id]=parseFloat(document.getElementById(id).value)||0; saveDB(); renderTier(); }));
+
+/* ---------- Data card ---------- */
+function renderCheck(){
+  const n=Object.keys(db.companies).length, recs=Object.keys(cc().records).length;
+  document.getElementById("check").textContent=`共 ${n} 家公司 · 当前「${cc().name}」有 ${recs} 条记录 · 数据自动保存在本浏览器（换电脑/清缓存会丢，之后接云端数据库就能跨设备）。`;
+}
+document.getElementById("exportBtn").onclick=()=>{
+  const blob=new Blob([JSON.stringify(db,null,2)],{type:"application/json"});
+  const a=document.createElement("a"); a.href=URL.createObjectURL(blob); a.download="commission-data.json"; a.click();
+};
+document.getElementById("resetBtn").onclick=()=>{ if(confirm("清空全部公司和记录，恢复到示例数据？")){ db=seedDB(); saveDB(); renderAll(); } };
+
+/* ---------- Render all ---------- */
+function renderAll(){ renderTopBar(); renderMode(); renderRateTable(); renderDeals(); renderSummary(); renderTier(); renderCheck(); }
+renderAll();
+</script>
+</body>
+</html>
